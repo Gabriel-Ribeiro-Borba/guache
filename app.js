@@ -15,13 +15,15 @@ const hm=u=>{const m=u*30;return m<60?m+' min':(m%60?Math.floor(m/60)+'h'+m%60:m
 const sum=a=>a.reduce((x,y)=>x+y,0);
 const src=k=>{const f=FONTES[k];return f?`<a href="${f.u}" target="_blank" rel="noopener">${esc(f.n)}</a>`:''};
 const pl=(n,a,b)=>n===1?a:b;
+const D0='2020-01-01',D1='2035-12-31',dOk=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&x>=D0&&x<=D1;
 
 /* ---------- estado ---------- */
 const KEY='gabarita-v1';
 const ZERO=()=>({v:1,cfg:null,base:null,log:{},top:{},sims:[],reds:[],errs:[],quiz:{},sim2:{},rq:{},sem:{},prazos:[],at:0});
+/* um ano digitado pela metade (0002) não pode entrar no cronograma */
+function arrumar(s){const c=s.cfg,b=s.base;if(c&&b&&!(dOk(c.date)&&dOk(c.start)&&dOk(b.start))){const o=getOp(c);if(!dOk(c.date))c.date=o?EX[o.ex].data:EX.fuvest.data;if(!dOk(c.start))c.start=today();if(!dOk(b.start))b.start=c.start>today()?c.start:today()}return s}
 let S=ZERO(), draft=null, view='', ui={week:0,ex:null,d:null,q:'',ord:'inc',open:null,vex:'fuvest',cq:'',perfD:null,quiz:null,arm:0,cx:null,cd:null,co:null,cAll:0,mini:0,sub:0};
 let plan=null, timer=null, remote=null, saving=false, dirty=false;
-try{const r=JSON.parse(localStorage.getItem(KEY)||'null');if(r&&r.v===1)S=Object.assign(ZERO(),r)}catch(e){}
 function save(){S.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}push()}
 let pushT=0;
 function push(){if(!remote)return;dirty=true;clearTimeout(pushT);pushT=setTimeout(flush,1200)}
@@ -31,7 +33,7 @@ async function connect(){
   try{const c=window.claude;if(!c||!c.use)return;const[db,user]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!user)return;const id=await user.id();if(!id)return;
     const ref=db.doc('data/users/'+id+'/estado');let first=true;
     ref.onSnapshot(s=>{const d=s.exists?s.data():null;
-      if(d&&d.v===1&&d.at>S.at){S=Object.assign(ZERO(),JSON.parse(JSON.stringify(d)));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}plan=null;if(S.cfg)draft=null;render()}
+      if(d&&d.v===1&&d.at>S.at){S=arrumar(Object.assign(ZERO(),JSON.parse(JSON.stringify(d))));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}plan=null;if(S.cfg)draft=null;render()}
       if(first&&!s.metadata.fromCache){first=false;remote=ref;if(S.cfg&&(!d||d.at<S.at))push();else note('Progresso salvo na sua conta')}
     },()=>{remote=null;note('Progresso salvo só neste aparelho')});
   }catch(e){}
@@ -65,6 +67,7 @@ function weights(c,useLv){ // peso de cada assunto somando os vestibulares escol
   const o=getOp(c),W={},parts=[[o,c.also&&c.also.length?.7:1]];(c.also||[]).forEach(x=>parts.push([{ex:x},.3/c.also.length]));
   for(const[p,m]of parts){const dw=discW(p,c.lang);for(const d in dw){const{items}=topics(p.ex,d),s=sum(items.map(i=>i.p))||1;const lv=useLv?({1:1.5,2:1,3:.6}[(c.lv||{})[d]||2]):1;items.forEach(i=>{const k=d+'.'+i.id;W[k]=(W[k]||0)+m*dw[d]*lv*i.p/s})}}
   const t=sum(Object.values(W));for(const k in W)W[k]/=t;return W}
+try{const r=JSON.parse(localStorage.getItem(KEY)||'null');if(r&&r.v===1)S=arrumar(Object.assign(ZERO(),r))}catch(e){}
 const tn=k=>{const[d,t]=k.split('.');return DISC[d].t[t][0]}, subs=k=>{const[d,t]=k.split('.');return DISC[d].t[t][1].split('|')};
 
 /* ---------- metas ---------- */
@@ -157,9 +160,13 @@ const seg=(name,opts,val)=>`<div class="seg" role="group">${opts.map(([v,l])=>`<
 
 /* ---------- configuração ---------- */
 const newDraft=()=>({op:'fuvest:Economia:FEA São Paulo, integral',curso:'Economia',mod:'AC',also:[],start:today(),date:EX.fuvest.data,hrs:[2,3,3,3,3,3,4],lv:{},livros:true,lang:'ing',custom:null,cname:''});
+const dHint=(c,e)=>c.date===e.data?'A data de 2027 ainda não foi divulgada. Esta é uma projeção a partir do calendário de 2026. Troque quando o edital sair.':'Data definida por você.';
+const dTot=c=>{const wk=sum(c.hrs),L=Math.max(0,diff(c.start,c.date));return L>0?`${L} dias, ${nf(wk)}h por semana. Perto de ${nf(Math.round(L/7*wk),0)} horas até a prova.`:'A data da prova precisa ser depois do começo.'};
+/* Enquanto a pessoa digita, só os textos em volta mudam. Redesenhar o campo apagaria a data no meio. */
+function dataDig(){const c=draft,a=$('#start'),b=$('#date');if(!c||!a||!b)return;const ok=dOk(a.value)&&dOk(b.value);if(dOk(a.value))c.start=a.value;if(dOk(b.value))c.date=b.value;
+  $('#dinfo').textContent=ok?dHint(c,EX[getOp(c).ex]):'Digite dia, mês e ano com quatro números.';if(ok)$('#dtot').textContent=dTot(c);$('#go').disabled=!ok||diff(c.start,c.date)<=0||sum(c.hrs)<1;saveDraft()}
 function vSetup(){const c=draft,o=getOp(c),e=EX[o.ex],g=goal(c),cs=[...new Set(OP.map(x=>x.c))].sort((a,b)=>a.localeCompare(b,'pt-BR')),ops=OP.filter(x=>x.c===c.curso),wk=sum(c.hrs),L=Math.max(0,diff(c.start,c.date)),ds=Object.keys(discs(o.ex,c.lang));
   const grp={};ops.forEach(x=>(grp[EX[x.ex].n]=grp[EX[x.ex].n]||[]).push(x));
-  const tot=Math.round(L/7*wk);
   return`<section class="hero"><div class="wrap two"><div>
   <h1>${S.cfg?'Ajuste seu plano':'Diga onde você quer passar'}</h1><p class="lead">${S.cfg?'O que você já concluiu continua valendo. O cronograma é refeito a partir de hoje.':'Você recebe a meta de acertos, os assuntos que mais caem e um cronograma pronto até o dia da prova.'}</p>
   <label for="curso">Curso</label><select id="curso">${cs.map(x=>`<option ${x===c.curso?'selected':''}>${esc(x)}</option>`).join('')}<option value="*" ${c.curso==='*'?'selected':''}>Outro curso</option></select>
@@ -168,18 +175,18 @@ function vSetup(){const c=draft,o=getOp(c),e=EX[o.ex],g=goal(c),cs=[...new Set(O
   <label for="mod">Modalidade de concorrência</label><select id="mod">${Object.entries(e.mods).map(([k,v])=>`<option value="${k}" ${k===c.mod?'selected':''}>${esc(v)}</option>`).join('')}</select>
   </div><div class="prev" aria-live="polite">${prevGoal(g,c)}</div></div></section>
   <section class="wrap form"><div class="cols"><div><h2>Quanto tempo você tem</h2>
-  <div class="row"><div><label for="start">Começo em</label><input type="date" id="start" value="${c.start}"></div><div><label for="date">Data da prova</label><input type="date" id="date" value="${c.date}"></div></div>
-  <p class="hint">${c.date===e.data?`A data de 2027 ainda não foi divulgada. Esta é uma projeção a partir do calendário de 2026. Troque quando o edital sair.`:'Data definida por você.'}</p>
+  <div class="row"><div><label for="start">Começo em</label><input type="date" id="start" min="${D0}" max="${D1}" value="${c.start}"></div><div><label for="date">Data da prova</label><input type="date" id="date" min="${D0}" max="${D1}" value="${c.date}"></div></div>
+  <p class="hint" id="dinfo">${dHint(c,e)}</p>
   <h3>Horas de estudo por dia</h3><div class="hrs">${[1,2,3,4,5,6,0].map(d=>`<div><label for="h${d}">${DW[d]}</label><select id="h${d}" data-h="${d}">${Array.from({length:25},(_,i)=>i/2).map(h=>`<option value="${h}" ${h===c.hrs[d]?'selected':''}>${h?nf(h)+'h':'livre'}</option>`).join('')}</select></div>`).join('')}</div>
   <div class="presets"><button type="button" class="link" data-a="pre" data-v="1">Leve: 10h por semana</button><button type="button" class="link" data-a="pre" data-v="2">Constante: 21h</button><button type="button" class="link" data-a="pre" data-v="3">Intenso: 40h</button></div>
-  <p class="big">${L>0?`${L} dias, ${nf(wk)}h por semana. Perto de ${nf(tot,0)} horas até a prova.`:'A data da prova precisa ser depois do começo.'}</p>
+  <p class="big" id="dtot">${dTot(c)}</p>
   <h2>Também vai prestar outro?</h2><div class="chips">${Object.keys(EX).filter(x=>x!==o.ex).map(x=>`<button type="button" data-a="also" data-v="${x}" aria-pressed="${c.also.includes(x)}">${EX[x].n}</button>`).join('')}</div>
   <p class="hint">O vestibular principal fica com 70% do peso dos assuntos. Os outros dividem 30%.</p>
   ${e.rec.esp?`<h3>Língua estrangeira</h3>${seg('lang',[['ing','Inglês'],['esp','Espanhol']],c.lang)}`:''}
   ${e.livros.length?`<label class="chk"><input type="checkbox" id="livros" ${c.livros?'checked':''}> Incluir as leituras obrigatórias no cronograma</label>`:''}</div>
   <div><h2>Como você está em cada matéria</h2><p class="hint">Onde há dificuldade, o cronograma reserva mais tempo.</p>
   <div class="lv">${ds.map(d=>`<div><span>${DISC[d].n}</span><div class="seg" role="group" aria-label="${DISC[d].n}">${[[1,'Difícil'],[2,'Médio'],[3,'Vou bem']].map(([v,l])=>`<button type="button" data-a="lv" data-d="${d}" data-v="${v}" aria-pressed="${((c.lv||{})[d]||2)===v}">${l}</button>`).join('')}</div></div>`).join('')}</div></div></div>
-  <div class="acts"><button class="btn" data-a="go" ${L>0&&wk>=1?'':'disabled'}>${S.cfg?'Refazer cronograma':'Montar meu cronograma'}</button>${S.cfg?'<button class="btn sec" data-a="nogo">Voltar sem mudar</button>':''}</div>
+  <div class="acts"><button class="btn" id="go" data-a="go" ${L>0&&wk>=1?'':'disabled'}>${S.cfg?'Refazer cronograma':'Montar meu cronograma'}</button>${S.cfg?'<button class="btn sec" data-a="nogo">Voltar sem mudar</button>':''}</div>
   ${wk<1?'<p class="hint">Reserve pelo menos 1 hora por semana.</p>':''}
   ${S.cfg?'':`<details class="raw"><summary>Trazer um plano que já existe</summary>${trazer()}</details>`}
   ${S.cfg?`<div class="danger"><button class="link" data-a="wipe">${ui.arm?'Toque de novo para apagar tudo':'Apagar todo o meu progresso'}</button></div>`:''}</section>`}
@@ -290,7 +297,7 @@ function vRot(){const c=S.cfg,p=P(),t=today(),m=monday(t),wd=p.days.filter(x=>x.
   ${S.errs.length?`<details><summary>Ver todos os erros (${op.length} em aberto)</summary><ul class="log er">${[...S.errs].reverse().map(x=>`<li class="${x.ok?'done':''}"><button class="tick" data-a="err" data-v="${x.id}" aria-pressed="${!!x.ok}" aria-label="Marcar como resolvido"></button><span><em>${DISC[x.d].n}</em> ${esc(x.t)}${x.ok?'':` <em>volta ${eDue(x)<=t?'hoje':fd(eDue(x))}</em>`}</span><button class="link" data-a="delerr" data-v="${x.id}">Excluir</button></li>`).join('')}</ul></details>`:''}</div>
   <div><h2>Prazos</h2><p class="hint">Inscrição, isenção, taxa, local de prova. Copie a data do edital e ela aparece em Hoje quando estiver perto.</p>
   ${pz.length?`<ul class="log">${pz.map(x=>{const n=diff(t,x.iso);return`<li class="${x.ok?'done':''}"><button class="tick" data-a="pz" data-v="${x.id}" aria-pressed="${!!x.ok}" aria-label="Marcar como feito"></button><span>${esc(x.t)} <em>${fd(x.iso)}</em></span><strong>${x.ok?'feito':n<0?'passou':n===0?'hoje':`${n} ${pl(n,'dia','dias')}`}</strong><button class="link" data-a="delpz" data-v="${x.id}">Excluir</button></li>`}).join('')}</ul>`:''}
-  <form id="fp"><div class="chips sm">${['Pedido de isenção','Inscrição','Pagar a taxa','Local de prova','2ª fase'].map(x=>`<button type="button" data-a="pzn" data-v="${x}">${x}</button>`).join('')}</div><div class="row"><div><label for="pt">O que é</label><input id="pt" maxlength="80" required></div><div><label for="pd">Até quando</label><input id="pd" type="date" required></div></div><button class="btn sm">Guardar prazo</button></form></div></div>
+  <form id="fp"><div class="chips sm">${['Pedido de isenção','Inscrição','Pagar a taxa','Local de prova','2ª fase'].map(x=>`<button type="button" data-a="pzn" data-v="${x}">${x}</button>`).join('')}</div><div class="row"><div><label for="pt">O que é</label><input id="pt" maxlength="80" required></div><div><label for="pd">Até quando</label><input id="pd" type="date" min="${D0}" max="${D1}" required></div></div><button class="btn sm">Guardar prazo</button></form></div></div>
   <h2>Fechar a semana <em>${fd(m)} a ${fd(add(m,6))}</em></h2><div class="cols"><div><p>${tot?`Até hoje, você concluiu <mark>${dn} de ${tot} blocos</mark> desta semana e estudou ${nf(h)} ${pl(h,'hora','horas')}.`:`Não havia blocos marcados até hoje. Você estudou ${nf(h)} ${pl(h,'hora','horas')}.`}</p>
   <h3>O que mais atrapalhou?</h3><div class="chips">${Object.entries(HX).map(([k,v])=>`<button data-a="hx" data-v="${k}" aria-pressed="${!!(sw&&sw.x===k)}">${v[0]}</button>`).join('')}</div>${sw&&sw.x?`<p class="adv">${HX[sw.x][1]}</p>${sw.x==='tempo'?`<button class="btn sm sec" data-a="menos">Diminuir minhas horas em um quarto</button>`:''}`:''}
   <form id="fw"><label for="wt">Uma coisa que vou mudar na próxima semana</label><input id="wt" maxlength="160" value="${esc(sw&&sw.t||'')}"><button class="btn sm">Guardar</button></form></div>
@@ -304,7 +311,7 @@ const exportar=()=>'GUACHE1.'+b64(JSON.stringify(S));
 function limpar(o){
   if(!o||typeof o!=='object'||o.v!==1)return null;
   const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{},arr=x=>Array.isArray(x)?x:[],num=(x,a,b,d)=>Number.isFinite(x)?Math.min(b,Math.max(a,x)):d,txt=(x,n)=>typeof x==='string'?x.slice(0,n):'';
-  const dia=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&!isNaN(dt(x))&&iso(dt(x))===x?x:null,own=(a,k)=>typeof k==='string'&&Object.hasOwn(a,k),idok=x=>typeof x==='string'&&/^[a-z0-9]{6,24}$/.test(x)?x:nid();
+  const dia=x=>dOk(x)&&!isNaN(dt(x))&&iso(dt(x))===x?x:null,own=(a,k)=>typeof k==='string'&&Object.hasOwn(a,k),idok=x=>typeof x==='string'&&/^[a-z0-9]{6,24}$/.test(x)?x:nid();
   const top=k=>{if(typeof k!=='string')return false;const[a,b,c]=k.split('.');return c===undefined&&own(DISC,a)&&own(DISC[a].t,b)};
   const c=obj(o.cfg),n=ZERO();
   if(!(OP.some(x=>x.id===c.op)||(typeof c.op==='string'&&c.op.startsWith('custom:')&&own(EX,c.op.slice(7)))))return null;
@@ -436,10 +443,10 @@ function vPerf(){const c=S.cfg,g=goal(c),o=g.o,e=g.e,q=discs(o.ex,c.lang),N=e.N|
   const wk=Object.entries(agg).filter(x=>x[1][1]>0).map(([d,[a,b]])=>[d,Math.min(1,a/b)]).sort((a,b)=>a[1]-b[1]);
   return`<section class="hero slim"><div class="wrap"><h1>Desempenho</h1><p class="lead">${sims.length?`Seu último simulado teve ${sims[sims.length-1].t} acertos de ${sims[sims.length-1].N}.${alvo&&sims[sims.length-1].ex===o.ex?(sims[sims.length-1].t>=alvo?' Você passou da meta.':` Faltam ${alvo-sims[sims.length-1].t} para a meta de ${alvo}.`):''}`:'Registre os simulados e as redações para comparar com a sua meta.'}</p></div></section>
   <section class="wrap">${sims.length?`<h2>Simulados e meta</h2><div class="ch"><svg id="gr" role="img" aria-label="Porcentagem de acertos por simulado"></svg><div id="tip" hidden></div></div>`:''}
-  <div class="cols"><div><h2>Registrar simulado</h2><form id="fs"><div class="row"><div><label for="sd">Dia</label><input type="date" id="sd" value="${today()}" max="${today()}"></div><div><label for="st">Total de acertos</label><input type="number" inputmode="numeric" id="st" min="0" max="${N||200}" required></div><div><label for="sn">Questões</label><input type="number" inputmode="numeric" id="sn" min="1" max="200" value="${N||80}"></div></div>
+  <div class="cols"><div><h2>Registrar simulado</h2><form id="fs"><div class="row"><div><label for="sd">Dia</label><input type="date" id="sd" min="${D0}" value="${today()}" max="${today()}"></div><div><label for="st">Total de acertos</label><input type="number" inputmode="numeric" id="st" min="0" max="${N||200}" required></div><div><label for="sn">Questões</label><input type="number" inputmode="numeric" id="sn" min="1" max="200" value="${N||80}"></div></div>
   ${e.semQ?'':`<details><summary>Acertos por matéria (opcional)</summary><div class="gr3">${Object.keys(q).map(d=>`<div><label for="sx_${d}">${DISC[d].n}</label><input type="number" inputmode="numeric" id="sx_${d}" min="0" max="${Math.max(q[d],e.qEst?q[d]+6:q[d])}"></div>`).join('')}</div></details>`}<button class="btn">Salvar simulado</button></form>
   ${sims.length?`<ul class="log">${[...sims].reverse().map(s=>`<li><span>${fd(s.iso)} ${EX[s.ex].n}</span><strong>${s.t} de ${s.N}</strong><button class="link" data-a="delsim" data-v="${s.id}">Excluir</button></li>`).join('')}</ul>`:''}</div>
-  <div><h2>Registrar redação</h2><form id="fr"><div class="row"><div><label for="rd">Dia</label><input type="date" id="rd" value="${today()}" max="${today()}"></div><div><label for="rn">Nota</label><input type="number" id="rn" min="0" step="0.5" max="${e.red.max||1000}" required></div><div><label for="rm">Valor máximo</label><input type="number" id="rm" min="1" value="${e.red.max||1000}"></div></div><label for="rt">Tema</label><input id="rt" maxlength="140"><button class="btn">Salvar redação</button></form>
+  <div><h2>Registrar redação</h2><form id="fr"><div class="row"><div><label for="rd">Dia</label><input type="date" id="rd" min="${D0}" value="${today()}" max="${today()}"></div><div><label for="rn">Nota</label><input type="number" id="rn" min="0" step="0.5" max="${e.red.max||1000}" required></div><div><label for="rm">Valor máximo</label><input type="number" id="rm" min="1" value="${e.red.max||1000}"></div></div><label for="rt">Tema</label><input id="rt" maxlength="140"><button class="btn">Salvar redação</button></form>
   ${S.reds.length?`<ul class="log">${[...S.reds].sort((a,b)=>a.iso<b.iso?1:-1).map(s=>`<li><span>${fd(s.iso)} ${esc(s.tema||'Sem tema')}</span><strong>${nf(s.n)} de ${nf(s.m,0)}</strong><button class="link" data-a="delred" data-v="${s.id}">Excluir</button></li>`).join('')}</ul>`:''}</div></div>
   ${wk.length?`<h2>Onde focar agora</h2><ul class="bars st2">${wk.map(([d,p])=>`<li><div><span>${DISC[d].n}</span><i><b style="width:${p*100}%"></b></i><strong>${nf(p*100,0)}%</strong></div></li>`).join('')}</ul><p>${wk.slice(0,2).map(x=>DISC[x[0]].n).join(' e ')} ${wk.length>1?'têm':'tem'} o menor aproveitamento nos últimos simulados.</p><button class="btn sm" data-a="boost" data-v="${wk.slice(0,2).map(x=>x[0]).join(',')}">Dar mais tempo a ${wk.length>1?'elas':'ela'} no cronograma</button>`:''}
   <h2>Caderno de erros</h2><p>Agora fica em Rotina, com revisão marcada para cada erro.</p><a class="btn sm sec" href="#rotina">Abrir caderno de erros</a></section>`}
@@ -462,7 +469,7 @@ function render(top){let h=location.hash.slice(1);if(!V[h])h=S.cfg?'hoje':'plano
   const tb=$('.tabs [aria-pressed=true]');if(tb){const w=$('.tabs'),l=tb.offsetLeft-w.offsetLeft;if(l<w.scrollLeft||l+tb.offsetWidth>w.scrollLeft+w.clientWidth)w.scrollLeft=l-40}
   chart()}
 const DK=KEY+'-rascunho';
-function loadDraft(){try{const d=JSON.parse(localStorage.getItem(DK));if(d&&d.op&&getOp(d)){if(d.start<today())d.start=today();return d}}catch(e){}return newDraft()}
+function loadDraft(){try{const d=JSON.parse(localStorage.getItem(DK));if(d&&d.op&&getOp(d)){if(!dOk(d.start)||d.start<today())d.start=today();if(!dOk(d.date))d.date=EX[getOp(d).ex].data;return d}}catch(e){}return newDraft()}
 function saveDraft(){if(!S.cfg)try{localStorage.setItem(DK,JSON.stringify(draft))}catch(e){}}
 let tt=0;function toast(t){const n=$('#toast');n.textContent=t;n.hidden=false;clearTimeout(tt);tt=setTimeout(()=>n.hidden=true,4200)}
 function setTop(k,s){S.top[k]={...(S.top[k]||{}),s}}
@@ -524,13 +531,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 const byOp=id=>{const o=OP.find(x=>x.id===id),d=draft,p=EX[getOp(d).ex];const was=d.date===p.data;d.op=id;const e=EX[o?o.ex:id.slice(7)];if(!e.mods[d.mod])d.mod=Object.keys(e.mods)[0];if(was)d.date=e.data;d.custom=null;d.also=d.also.filter(x=>EX[x]!==e);if(!e.rec.esp)d.lang='ing'};
 document.addEventListener('change',e=>{const t=e.target,d=draft;
   if(t.dataset.sub!=null&&t.dataset.t){const k=t.dataset.t,o=S.top[k]||{},n=+t.dataset.sub,s=new Set(o.sub||[]);t.checked?s.add(n):s.delete(n);S.top[k]={...o,s:o.s||(s.size?1:0),sub:[...s]};save();return render()}
+  if(t.id==='start'||t.id==='date')return dataDig();
   if(t.id==='custom'){const c=d||S.cfg,g=goal(c),x=Math.round(+t.value);c.custom=x>0?Math.min(x,g.tri?1000:g.e.N||200):null;d?saveDraft():save();return render()}
   if(!d)return;
   if(t.id==='curso'){d.curso=t.value;if(t.value==='*')byOp('custom:'+getOp(d).ex);else{const l=OP.filter(x=>x.c===t.value),ex=getOp(d).ex;byOp((l.find(x=>x.ex===ex)||l[0]).id)}}
   else if(t.id==='op')byOp(t.value);else if(t.id==='cex')byOp('custom:'+t.value);else if(t.id==='cname')d.cname=t.value.trim();
-  else if(t.id==='mod')d.mod=t.value;else if(t.id==='start'&&t.value)d.start=t.value;else if(t.id==='date'&&t.value)d.date=t.value;else if(t.dataset.h!=null)d.hrs[+t.dataset.h]=+t.value;else if(t.id==='livros')d.livros=t.checked;else return;
+  else if(t.id==='mod')d.mod=t.value;else if(t.dataset.h!=null)d.hrs[+t.dataset.h]=+t.value;else if(t.id==='livros')d.livros=t.checked;else return;
   if(d.op.startsWith('custom')===false&&t.id==='mod')d.custom=null;saveDraft();render()});
 document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='start'||t.id==='date')return dataDig();
   if(t.id==='busca'){ui.q=t.value;ui.open=null;$('#alist').innerHTML=aList(ui.ex||(S.cfg?getOp(S.cfg).ex:'fuvest'))}
   if(t.id==='cbusca'){ui.cq=t.value;$('#ctab').innerHTML=cTab(ui.vex)}
   if(t.id==='sRed'){S.sim2.red=+t.value;$('#oRed').textContent=t.value;const g=goal(S.cfg);$('#simOut').innerHTML=enemOut(g,+t.value);$('.prev').innerHTML=prevGoal(g,S.cfg);save()}
