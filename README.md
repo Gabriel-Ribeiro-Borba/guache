@@ -8,6 +8,9 @@ Plano de estudos para quem vai prestar Fuvest, Unicamp, Unesp, Enem, UFPR ou UFR
 
 - Meta de acertos a partir das notas de corte dos últimos anos.
 - Cronograma até o dia da prova, conforme as horas livres de cada dia.
+- **Bloco guiado**: Começar abre um resumo curto, cinco questões do assunto, da prova escolhida primeiro, e a correção.
+- **Meta em degraus**: mostra onde você está e qual é o próximo passo até a meta.
+- **Proteger o progresso**: cópia em arquivo ou código, aviso no iPhone e opção de desfazer.
 - **Questões**: 42.034 questões reais com gabarito, de 39 vestibulares, com busca por palavra e filtro por matéria, assunto, vestibular e ano. Cerca de 12 mil dá para fazer no próprio site. As outras abrem a prova original, e o site corrige a resposta. Há também 436 questões criadas, com resolução e sempre identificadas como criadas.
 - **Prova completa**: 673 provas com cartão-resposta, tempo e correção na hora.
 - **Teste inicial, treino do dia e simulado curto**, montados pelo peso de cada assunto na prova escolhida.
