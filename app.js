@@ -232,7 +232,7 @@ const CX=['fuvest','unicamp','unesp','enem','ufpr','ufrgs'],CE=CX.slice(0,4);
 const TT={C:['Cálculo em situação real','Uma história do dia a dia ou da ciência, e a conta sai dela.'],D:['Cálculo direto','Conta ou álgebra sem história.'],G:['Leitura de gráfico, tabela ou figura','A informação que falta está na imagem.'],N:['Conceito','Saber a definição ou a teoria.'],X:['Experimento ou processo','Entender as etapas e o que muda em cada uma.'],E:['Explicar um caso real','Usar o conceito para dizer por que algo acontece.'],T:['Interpretação de texto','A resposta está no texto.'],R:['Texto e conhecimento','Só ler não basta, é preciso saber o conteúdo.'],I:['Imagem, charge ou obra','Ler a imagem e o contexto dela.'],L:['Recurso de linguagem','Gramática, figura ou efeito de uma escolha do autor.'],O:['Obra obrigatória','Quem leu o livro sai na frente.'],V:['Vocabulário','Sentido de palavra ou expressão.']};
 const VB={explique:'dê a causa e a consequência',justifique:'responda e mostre a prova',cite:'só o nome, sem explicar',calcule:'mostre a conta e a unidade',determine:'mostre como chegou ao resultado',identifique:'aponte no texto ou na figura',indique:'resposta curta e direta',aponte:'resposta curta e direta',analise:'relacione duas informações',compare:'fale dos dois lados',descreva:'diga como é, na ordem',conceitue:'defina em uma frase',apresente:'mostre o que foi pedido, sem rodeio',encontre:'mostre como chegou ao resultado'};
 /* DI diz quais provas já têm explicação e qual é a versão dos dados; vem sempre da rede */
-let DI=null;const VQ=()=>window.claude&&window.claude.use?'':'?v=8.'+(DI?DI.v:0);
+let DI=null;const VQ=()=>window.claude&&window.claude.use?'':'?v=9.'+(DI?DI.v:0);
 async function loadDI(){const le=()=>{try{return JSON.parse(localStorage.getItem('guache-di')||'null')}catch(e){return null}},ok=j=>j&&Number.isFinite(+j.v)&&Array.isArray(j.p)?j:null;
   const f=fetch('ex/i.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{j=ok(j);if(j)try{localStorage.setItem('guache-di',JSON.stringify(j))}catch(e){}return j}).catch(()=>null);
   DI=await Promise.race([f,new Promise(x=>setTimeout(x,2500,null))])||ok(le())||{v:0,p:[]}}
@@ -581,7 +581,7 @@ let AC=null,acErr=false,acLoad=false;const PV={};
 async function loadAC(){if(AC||acLoad||!CC)return;acLoad=true;acErr=false;try{const r=await fetch('ac.json'+VQ());if(!r.ok)throw 0;const j=await r.json();
   j.q.forEach(a=>{const P=j.p[a[0]],d=j.d[a[3]],k=a[4]<0?d:CC.k[a[4]],o={nv:1,e:P[0],y:P[1],n:a[1],v:a[2],d,k,ty:'',img:0,p:null,m:a[5]===2&&!WEB&&P[0]!=='ita'&&P[0]!=='ime'?4:a[5],fm:a[6],g:a[7],pg:a[8]||'',num:a[1],w:a[9],h:a[10],pr:a[0],ob:P[5]&2?1:0};o.id=`${P[4]}-q${String(a[1]).padStart(3,'0')}${a[2]}`;QI[o.id]=o});AC=j}catch(e){acErr=true}acLoad=false;pvC=null;if(view!=='plano')render()}
 const acP=q=>AC.p[q.pr];
-const resUrl=q=>{const R=q.nv&&acP(q)[6];return R&&!q.v?R[0]+String(q.n).padStart(R[1],'0')+(R[2]?q.g.toLowerCase():'')+'.gif':''};
+const resUrl=q=>{const R=q.nv&&acP(q)[6];const x=R&&R[3]&&R[3][q.n];return x===0?'':x?R[0]+x+'.gif':R&&!q.v?R[0]+String(q.n).padStart(R[1],'0')+(R[2]?q.g.toLowerCase():'')+'.gif':''};
 const uDe=q=>(q.nv?acP(q)[3]:CC.u[q.u])+(q.pg&&(q.nv||/\.pdf/i.test(CC.u[q.u]))?'#page='+q.pg:'');
 const anosDe=ex=>{const s=new Set(ex&&EX[ex]?incY(ex):ex?[]:Array.from({length:12},(_,i)=>2016+i));if(AC)AC.p.forEach(p=>{if(!ex||p[0]===ex)s.add(p[1])});return[...s].sort((a,b)=>b-a)};
 const nEx=x=>{const T=contaEx();return T[x]?` (${nf(T[x].n,0)})`:''};

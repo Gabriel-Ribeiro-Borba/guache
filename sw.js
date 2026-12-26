@@ -1,5 +1,5 @@
 /* Guarda o que já foi aberto para o site funcionar sem internet. Com internet, a página vem sempre da rede. */
-const C='guache-8',N=['./','index.html','style.css?v=8','data.js?v=8','inc.js?v=8','app.js?v=8','icone.svg'];
+const C='guache-9',N=['./','index.html','style.css?v=9','data.js?v=9','inc.js?v=9','app.js?v=9','icone.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(N)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('guache-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin)return;
